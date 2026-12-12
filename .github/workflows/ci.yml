@@ -466,7 +466,7 @@ jobs:
       - name: Compute the apk refresh key
         id: apk
         env:
-          APK_EPOCH: 1
+          APK_EPOCH: 2
         run: echo "key=$(date -u +%Y-%m-%d).${APK_EPOCH}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx

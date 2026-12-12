@@ -92,6 +92,7 @@ async function sweepGuild(guild, discordGuild, currentSeasonal, now) {
                 description: s.description,
                 emoji:       s.emoji,
                 cost:        s.cost,
+                currency:    s.currency ?? 'event',
                 stock:       -1
             }))
         };
