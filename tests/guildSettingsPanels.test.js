@@ -84,6 +84,7 @@ describe('lazily loaded settings panels', () => {
         expect(document.getElementById('mod-escalation-ladder').children.length).toBeGreaterThan(0);
     });
 
+    // Cold-renders all 28 lazily loaded panels; CI runners are slower than dev machines.
     it('opens every panel without an error', async () => {
         bootPage();
         for (const panel of PANELS) {
@@ -92,7 +93,7 @@ describe('lazily loaded settings panels', () => {
             expect([panel, document.getElementById(panel) !== null]).toEqual([panel, true]);
         }
         expect(errors.mock.calls.map(call => String(call[0]))).toEqual([]);
-    });
+    }, 30000);
 
     it('wires inner tabs inside a panel that arrived late', async () => {
         bootPage();
