@@ -383,6 +383,42 @@ to said about themselves, but nobody reviews it. It needs AI actions on.
 A scheduled task carries the memories of the person who set it up, so "plan my
 week" knows whose week it is.
 
+**Server layout:**
+
+With AI actions on, a member with **Manage Channels** can ask Clawdia to change
+the server itself: "redo the channel layout", "make a private mods category",
+"post this in #announcements". She gets two tools:
+
+- `review_server_layout` reads the categories, channels, roles, and the system
+  and AFK channels as they stand, with ids. Name one channel to see its
+  permission overwrites. It changes nothing and asks nobody.
+- `apply_layout` runs one plan of up to 40 ordered steps. A step can create,
+  rename, move, reorder or delete categories and channels; set topics, slowmode
+  and age restriction; set or remove permission overwrites; post a message in a
+  channel; create or restyle roles; or rename the server and set its system and
+  AFK channels. Later steps can name channels that earlier steps create.
+
+Before anything changes, the approval prompt shows the whole plan in plain words
+and warns about deletes. Nothing runs until someone clicks **Run it**. Clicking
+it doesn't skip any checks: each step checks the requester's own permissions
+again when it runs.
+
+- Structure needs Manage Channels.
+- Overwrites need Manage Permissions in that channel, and only for permissions
+  the requester has there.
+- Roles need Manage Roles and must sit below the requester's highest role.
+  Roles are always created with no permissions, and a plan can't change any
+  role's permissions. Do that in Server Settings.
+- Server settings need Manage Server.
+- A post needs the requester to be able to send there. It can only ping
+  `@everyone` or roles if they could themselves.
+
+A plan that is malformed is refused whole, before any change. Otherwise a step
+that fails doesn't stop the others, and the model is told which steps landed and
+why the rest didn't. Clawdia won't delete the channel the conversation is in.
+Scheduled tasks can't run `apply_layout`, because there is nobody there to
+approve it.
+
 **Learning**:
 
 With **Let the AI learn** on, the model gets a `learn` tool. After it finishes
@@ -724,6 +760,34 @@ third of the code. The sections below cover it in full.
 - Daily reward amount
 - Work reward range (min-max)
 
+**Chat events:** every so often, active chat earns a claimable event in the
+channel — first click wins:
+
+- 🪂 **Coin drop** — 500–2,000 coins. One in twenty is a 🌟 **golden drop**
+  worth 3×; about one in seven is a 🎁 **split drop**, a 1,500–4,500 pot shared
+  equally by the first three members to grab it.
+- 📦 **Supply crate** — a random store item (Lucky Charm, 2x boosters, Lucky
+  Streak, or a rare Lifesaver), revealed with its art, rarity and shop value.
+- ⚡ **Flash trivia** — 1,000 coins for the first correct answer, one guess each.
+
+Every event posts with its buttons locked for two seconds before they unlock,
+so the member whose message triggered it gets no head start, and reaction times
+are measured from the unlock. A quick burst of messages from one person counts
+once, and an event needs chat from a few different people since the last one,
+so spamming alone never summons drops.
+
+Coin prizes are doubled by an active 2x Coin Booster. Members whose economy is
+frozen can't claim. A prize that can't be credited is recorded as owed and paid
+by `npm run payouts:replay`, never lost or paid twice.
+
+Configured under **Economy → Games → Chat events**: a master switch, a switch
+per kind, how often they fire (Rarely / Normal / Often — 40, 20 or 10
+messages from at least 4, 3 or 2 people, and 20, 10 or 5 minutes apart), an optional events
+channel every event posts in, and excluded channels whose chat never counts and
+where nothing lands (threads follow their parent). Events only fire where the
+bot can view, send and embed; if an events channel is set but unusable, events
+wait rather than landing somewhere else.
+
 ### Gathering, Crafting & Pets
 
 **Gathering:** `/fish`, `/hunt`, and `/mine` are three parallel grind tracks,
@@ -851,19 +915,22 @@ evolution track.
 /pet release <slot>       - Release a pet permanently
 /pet codex                - Every species: the ones you have owned, and where the rare ones come from
 /pet vacation <on|off>    - Pause hunger for all your pets for up to 14 days
+/pet ascend <slot>        - Start a level 30 pet over at level 1 for a permanent star
 /pet battle [opponent] [bet] [rated] - Fight a wild pet, or challenge a member (for coins, or on the rated ladder)
 ```
 
-- **Six purchasable pets** — Dog and Cat (2,000), Bird and Fish (3,000), Fox (5,000), Wolf (8,000) — each granting a different passive: work earnings, crime success, XP gain, fish yield, rob success, or hunt yield. Rob and crime passives add percentage points to the success chance and are shown as "pts"; the others multiply a payout and are shown as "%".
+- **Nine purchasable pets** — Dog and Cat (2,000), Bird, Fish and Hamster (3,000), Goat (4,000), Fox and Badger (5,000), Wolf (8,000) — each granting a passive: work earnings, crime success, XP gain, fish yield, daily coins, Explorer XP, rob success, mine yield, or hunt yield. The Hamster's daily-coins passive joins `/daily`'s other multipliers, under the same combined cap. Rob and crime passives add percentage points to the success chance and are shown as "pts"; the others multiply a payout and are shown as "%".
 - **Four rare pets** — Eagle, Shark, Crystal Fox, and Lantern Owl — are not sold anywhere. Each is tied to one grind track and drops at a 4% chance alongside a legendary-tier result there. Rare pets are exempt from the slot limit, so a full roster can never lock one out.
 - **Progression:** pets level to 30 across three evolution stages (1–9, 10–19, 20+), with stage multipliers of 1.0×/1.5×/2.0× on the passive plus per-level growth. Stacked bonuses of the same type cap at **40%**.
+- **Ascension:** a level 30 pet can `/pet ascend`: it starts over at level 1 (stage 1, no XP) and earns a permanent ✦ star, up to three. Each star adds 10% to the pet's passive, on top of the level multiplier, so a three-star pet back at level 30 gives 30% more than it did; the 40% stacking cap still applies. Name, personality, bond, training, record and titles are kept, and fights are unchanged — a star is not a battle stat. The stars show after the pet's name, and the Highest Level leaderboard ranks stars above level. Ascending asks for confirmation.
+- **Achievements:** First Companion, Full House, Well Fed, Apex Companion, Pet Champion, Inseparable, Menagerie (all four rare pets), **Zoologist** (fill the codex: own every species at least once, 20,000 coins), **Ascendant** (ascend a pet) and **Starbound** (give one pet all three stars).
 - **Upkeep:** hunger decays 10/day. Below 30 a pet's passive switches off, and a pet left at zero hunger for 3 days runs away; a Revive Scroll calls it home with its level and record intact. Base capacity is 3 slots, expandable 3 times.
 - **Warnings and vacation:** the bot DMs a pet's owner once when its passive switches off and once when it runs out of food ("runs away in about 3 days"); each warning is sent once per crossing and re-arms when the pet is fed. `/notifications pets` turns them off. `/pet vacation on` pauses hunger, bond drain and the runaway clock for every pet for up to 14 days; meanwhile passives are off and pets can't battle, train or earn Pet of the Week credit.
 - **Codex and evolution:** `/pet codex` shows every species as a collection card, owned ones in colour and the rest as grey silhouettes, with each rare pet's hint. Reaching Stage 2 or 3 posts its own public reveal with the companion card, the new title and the passive before and after.
 - **Bond:** earned by care, not by age. Feeding (+2), playing (+2), training (+1) and battling (+1) raise it, at most 4 points a pet a day; it drains 2 a day while the pet is below 30% hunger, and running away costs 25. Five tiers — Wary, Friendly (15), Trusted (35), Devoted (60), Soulbound (90) — add 1–6% to the passive, show as a title on the pet, and from Trusted up give the companion card a frame in the tier's colour. The **Most Loyal** leaderboard ranks by bond. Pets that predate it were seeded from their age, capped at 50.
 - **Training:** the Train buttons on `/pet status` pick a focus — **Power** (+0.4% ATK a session), **Guard** (+1% DEF) or **Agility** (+3% SPD and +0.5 pts crit) — up to 10 sessions each, for a small permanent edge in battle. A session costs 8 hunger (and can take a pet below the passive threshold), needs a fed pet, and each pet can train once every 8 hours. Training shows on the companion card under the battle stats.
 - **Companion card:** `/pet status` and the Showcase button draw each pet as a card: its portrait and evolution stage, a level ring, hunger (with where the passive cuts out) and bond bars, its passive and signature move, battle stats, training and record, and what it has to say. Every number on the card is also in the text beside it.
-- **Battles:** `/pet battle` fights a wild pet for XP, or a member for XP or coins. Each personality wins a different way (Energetic strikes first more often, Mischievous crits more, Loyal outlasts, Lazy shrugs hits off) and every pairing is close to even. Every species, wild ones included, has a **signature move** named in the battle log: the Dog's Stand Firm, the Cat's Nine Lives, the Bird's Flurry, the Fish's Slippery Scales, the Fox's Feint, the Wolf's Pack Howl, the Eagle's Talon Dive, the Shark's Frenzy, the Crystal Fox's Crystal Ward and the Lantern Owl's Lantern Flare. Species pairings at equal level stay within about 42–58%, and the four rare pets fight about 1% better, which wins them at most around 62% of fights against a shop pet. Wagered battles are level-matched: both pets fight at the lower pet's level. The wins leaderboard counts member battles only.
+- **Battles:** `/pet battle` fights a wild pet for XP, or a member for XP or coins. Each of the six personalities wins a different way (Energetic strikes first more often, Mischievous crits more, Loyal outlasts, Lazy shrugs hits off, Curious is quick and sharp, Stubborn hits hard and holds on) and every pairing is close to even. Every species, wild ones included, has a **signature move** named in the battle log: the Dog's Stand Firm, the Cat's Nine Lives, the Bird's Flurry, the Fish's Slippery Scales, the Fox's Feint, the Wolf's Pack Howl, the Hamster's Cheek Pouch, the Goat's Ram Charge, the Badger's Snarl, the Eagle's Talon Dive, the Shark's Frenzy, the Crystal Fox's Crystal Ward and the Lantern Owl's Lantern Flare. Species pairings at equal level stay within about 42–58%, and the four rare pets fight about 1% better, which wins them at most around 62% of fights against a shop pet. Wagered battles are level-matched: both pets fight at the lower pet's level. The wins leaderboard counts member battles only.
 - **Member battles:** a challenge names both owners. On accepting, the defender picks which battle-ready pet answers from a menu (the closest level match is suggested, and fights if they don't choose within 30 seconds). The fight then runs in up to three **stance rounds**: both owners pick **Strike**, **Guard** or **Trick** in secret (Strike beats Trick, Trick beats Guard, Guard beats Strike), and the owner who reads the other gets a round in which their pet hits 25% harder and the other hits 20% softer. Each round has 20 seconds; an owner who doesn't pick gets a random stance, and a round neither owner picks in abandons the battle and refunds any wager. A pet can only be in one battle at a time, and if the bot restarts mid-battle, a sweep refunds both stakes within about ten minutes. Each round is revealed with its exchanges, critical hits and knockout, on a banner showing both pets' portraits. Wild battles stay automatic.
 - **Ranked ladder:** `/pet battle opponent:@member rated:True` fights a rated battle. Every pet starts at 1200 and rated battles move both pets' ratings Elo-style (level-matched, like a wager). The two pets must be within 300 rating of each other, and two owners may fight at most 3 rated battles against each other in any 24 hours. Seasons last 30 days: at the end every rating moves halfway back toward 1200, the top three pets earn a season title (e.g. *S2 Ladder Champion*) shown as a ribbon on their companion card, and the recap is posted to the economy announcement channel. `/pet leaderboard type:Rating` shows the current season.
 - **Pet of the Week** goes to the pet with the most care that week, counted at most 3 times per pet per day, and pays its owner 5,000 coins by default. The announcement carries the winner's companion card with the ribbon on.
