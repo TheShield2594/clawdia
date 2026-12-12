@@ -11,7 +11,9 @@ const {
 } = require('../../services/seasonalEventService');
 const { activateEffect, hasEffect, resolveEffectType, EFFECT_CONFIGS } = require('../../services/effectsService');
 const { grantInventoryItem } = require('../../utils/inventoryGrant');
-const { creditEventCurrencyOrOwe } = require('../../utils/creditOrOwe');
+const { creditCoinsOrOwe, creditEventCurrencyOrOwe } = require('../../utils/creditOrOwe');
+const { chargeExact } = require('../../utils/balanceDebit');
+const { logTransaction } = require('../../utils/logTransaction');
 const { eventShopRefundPayoutKey } = require('../../utils/payoutKey');
 const { paginate, chunkArray } = require('../../utils/paginator');
 const { fitDescription, truncate } = require('../../utils/embedFields');
@@ -19,6 +21,31 @@ const COLORS = require('../../utils/embedColors');
 
 // Items that grant effects when purchased (grant via effectsService)
 const EFFECT_ITEMS = new Set(['coin_booster_2x', 'xp_booster_2x', 'lucky_charm', 'lucky_streak', 'salary_raise']);
+
+/**
+ * The shelf a running event sells from: the copy stored when it started, plus
+ * any item its definition has gained since. The stored copy is a snapshot, so
+ * without the merge an item added to `seasonalEvents.js` mid-event (the
+ * Winter Wonderland snowball, which `/event snowball` needs and nothing else
+ * hands out) would stay missing until the event restarted. Definition items
+ * are unlimited stock, so the stock path never needs them in the stored array.
+ */
+function shelfFor(ev, def) {
+    const stored = ev.eventShop ?? [];
+    const have = new Set(stored.map(s => s.itemId));
+    const added = (def?.shop ?? [])
+        .filter(s => !have.has(s.itemId))
+        .map(s => ({ ...s, description: s.description ?? '', emoji: s.emoji ?? '', stock: -1 }));
+    return [...stored, ...added];
+}
+
+const paysCoins = item => item.currency === 'coins';
+
+function priceLabel(item, cost, currency, coinSymbol) {
+    return paysCoins(item)
+        ? `${coinSymbol}${cost.toLocaleString()} coins`
+        : `${cost.toLocaleString()} ${currency.emoji}`;
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -62,8 +89,9 @@ module.exports = {
         const currency = def?.currency ?? { id: currencyId, name: 'Event Currency', emoji: '🪙' };
 
         if (sub === 'balance') return handleBalance(interaction, guildSettings, currency);
-        if (sub === 'browse')  return handleBrowse(interaction, ev, def, currency);
-        if (sub === 'buy')     return handleBuy(interaction, ev, def, currency, currencyId);
+        const coinSymbol = guildSettings?.economy?.currency ?? '';
+        if (sub === 'browse')  return handleBrowse(interaction, ev, def, currency, coinSymbol);
+        if (sub === 'buy')     return handleBuy(interaction, ev, def, currency, currencyId, coinSymbol);
     }
 };
 
@@ -85,8 +113,8 @@ async function handleBalance(interaction, guildSettings, currency) {
 
 const BROWSE_PAGE_SIZE = 5;
 
-async function handleBrowse(interaction, ev, def, currency) {
-    const shop = ev.eventShop ?? [];
+async function handleBrowse(interaction, ev, def, currency, coinSymbol) {
+    const shop = shelfFor(ev, def);
 
     if (!shop.length) {
         return interaction.reply({
@@ -110,7 +138,7 @@ async function handleBrowse(interaction, ev, def, currency) {
         const offset = pageIndex * BROWSE_PAGE_SIZE;
         const lines = chunk.map((item, i) => {
             const stockStr = item.stock === -1 ? '∞' : item.stock.toLocaleString();
-            return `**${offset + i + 1}.** ${item.emoji || '•'} **${truncate(item.name, ITEM_NAME)}** — \`${item.cost} ${currency.emoji}\`\n` +
+            return `**${offset + i + 1}.** ${item.emoji || '•'} **${truncate(item.name, ITEM_NAME)}** — \`${priceLabel(item, item.cost, currency, coinSymbol)}\`\n` +
                    `   ${truncate(item.description || '', ITEM_BLURB)}  •  Stock: ${stockStr}`;
         });
 
@@ -130,13 +158,13 @@ async function handleBrowse(interaction, ev, def, currency) {
     return paginate(interaction, pages);
 }
 
-async function handleBuy(interaction, ev, def, currency, currencyId) {
+async function handleBuy(interaction, ev, def, currency, currencyId, coinSymbol) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const itemQuery = interaction.options.getString('item').toLowerCase();
     const qty       = interaction.options.getInteger('quantity') ?? 1;
 
-    const shop = ev.eventShop ?? [];
+    const shop = shelfFor(ev, def);
     const shopItem = shop.find(
         s => s.itemId.toLowerCase() === itemQuery || s.name.toLowerCase().includes(itemQuery)
     );
@@ -146,6 +174,8 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
     }
 
     const totalCost = shopItem.cost * qty;
+    const coins = paysCoins(shopItem);
+    const filter = { userId: interaction.user.id, guildId: interaction.guild.id };
 
     // Fast pre-check on balance (stale read; the atomic step below is authoritative)
     // An effect item starts on purchase, and effects do not stack — a second
@@ -168,10 +198,12 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
             content: `🛒 **${cfg?.label ?? shopItem.name}** is already active on you. Buy another once it runs out.`,
         });
     }
-    const preBalance = getEventCurrencyBalance(userPre, currencyId);
+    const preBalance = coins ? (userPre?.balance ?? 0) : getEventCurrencyBalance(userPre, currencyId);
     if (preBalance < totalCost) {
         return interaction.editReply({
-            content: `❌ You need **${totalCost} ${currency.name}** ${currency.emoji} but only have **${preBalance}**.`
+            content: coins
+                ? `❌ You need **${coinSymbol}${totalCost.toLocaleString()} coins** but only have **${coinSymbol}${preBalance.toLocaleString()}** in your wallet.`
+                : `❌ You need **${totalCost} ${currency.name}** ${currency.emoji} but only have **${preBalance}**.`
         });
     }
 
@@ -202,15 +234,18 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
     // two purchases racing past it could both land and drive the balance
     // negative. Bound to one element, the guard is about the currency spent,
     // and the positional `$` names that element unambiguously.
-    const charged = await User.findOneAndUpdate(
-        {
-            userId: interaction.user.id,
-            guildId: interaction.guild.id,
-            eventCurrency: { $elemMatch: { currencyId, amount: { $gte: totalCost } } },
-        },
-        { $inc: { 'eventCurrency.$.amount': -totalCost } },
-        { new: true }
-    );
+    // A coin-priced item takes the wallet through the same guarded charge
+    // `/shop` uses (balance and frozen-member guard in the filter).
+    const charged = coins
+        ? await chargeExact(User, filter, totalCost)
+        : await User.findOneAndUpdate(
+            {
+                ...filter,
+                eventCurrency: { $elemMatch: { currencyId, amount: { $gte: totalCost } } },
+            },
+            { $inc: { 'eventCurrency.$.amount': -totalCost } },
+            { new: true }
+        );
 
     if (!charged) {
         if (stockLimited) {
@@ -219,11 +254,14 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
                 { $inc: { 'activeEvent.eventShop.$.stock': qty } }
             ).catch(() => {});
         }
-        return interaction.editReply({ content: `❌ Insufficient event currency. Please try again.` });
+        return interaction.editReply({
+            content: coins ? `❌ You no longer have enough coins for this. Please try again.` : `❌ Insufficient event currency. Please try again.`,
+        });
     }
 
     // Step 3: Grant item or effect (currency already secured above)
     const user = charged;
+    const payLabel = coins ? { name: 'coins', emoji: '💰' } : currency;
 
     // Hand the currency and any stock back when the grant cannot land. The
     // currency refund is keyed and recoverable (#873, pass 8): the bare `$inc`
@@ -234,11 +272,10 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
     // best-effort `$inc`: it is guild inventory, not player value, and mis-counting
     // one shelf by `qty` is not a coin-integrity failure.
     const revertPurchase = async () => {
-        const refund = await creditEventCurrencyOrOwe(
-            { userId: interaction.user.id, guildId: interaction.guild.id },
-            currencyId, totalCost,
-            { payoutKey: eventShopRefundPayoutKey(interaction.id), service: 'eventshop', jobName: 'purchaseRefund' },
-        );
+        const refundOpts = { payoutKey: eventShopRefundPayoutKey(interaction.id), service: 'eventshop', jobName: 'purchaseRefund' };
+        const refund = coins
+            ? await creditCoinsOrOwe(filter, totalCost, refundOpts)
+            : await creditEventCurrencyOrOwe(filter, currencyId, totalCost, refundOpts);
         if (stockLimited) {
             await Guild.findOneAndUpdate(
                 { guildId: interaction.guild.id, 'activeEvent.eventShop': { $elemMatch: { itemId: shopItem.itemId } } },
@@ -261,7 +298,7 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
             if (activation.status !== 'activated') throw new Error(`effect ${effectType} not activated (${activation.status})`);
         } catch (err) {
             console.error('[eventshop] effect grant failed:', err.message);
-            return interaction.editReply({ content: purchaseFailedMessage(await revertPurchase(), currency) });
+            return interaction.editReply({ content: purchaseFailedMessage(await revertPurchase(), payLabel) });
         }
     } else {
         // One atomic upsert rather than mutate-then-save: the save would write
@@ -273,20 +310,31 @@ async function handleBuy(interaction, ev, def, currency, currencyId) {
             if (!granted) throw new Error('user document not found');
         } catch (err) {
             console.error('[eventshop] item grant failed:', err.message);
-            return interaction.editReply({ content: purchaseFailedMessage(await revertPurchase(), currency) });
+            return interaction.editReply({ content: purchaseFailedMessage(await revertPurchase(), payLabel) });
         }
     }
 
-    const newBalance = getEventCurrencyBalance(user, currencyId);
+    if (coins) {
+        logTransaction({
+            userId: interaction.user.id, guildId: interaction.guild.id,
+            type: 'shop_buy', amount: -totalCost, balance: user.balance, note: `event:${shopItem.itemId}`,
+        });
+    }
+
+    const remaining = coins
+        ? `${coinSymbol}${(user.balance ?? 0).toLocaleString()} coins`
+        : `${getEventCurrencyBalance(user, currencyId).toLocaleString()} ${currency.name}`;
 
     return interaction.editReply({
         embeds: [new EmbedBuilder()
             .setColor(ev.color ?? '#5865F2')
             .setTitle(`${shopItem.emoji || '🛒'} Purchase Successful!`)
             .setDescription(
-                `You bought **${qty}x ${shopItem.name}** for **${totalCost} ${currency.name}** ${currency.emoji}!`
+                coins
+                    ? `You bought **${qty}x ${shopItem.name}** for **${coinSymbol}${totalCost.toLocaleString()} coins**!`
+                    : `You bought **${qty}x ${shopItem.name}** for **${totalCost} ${currency.name}** ${currency.emoji}!`
             )
-            .addFields({ name: `${currency.emoji} Remaining Balance`, value: `${newBalance.toLocaleString()} ${currency.name}`, inline: true })
+            .addFields({ name: coins ? '💰 Remaining Wallet' : `${currency.emoji} Remaining Balance`, value: remaining, inline: true })
             .setTimestamp()]
     });
 }

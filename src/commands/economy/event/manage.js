@@ -60,7 +60,7 @@ async function handleStatus(interaction) {
 
     if (ev.eventShop?.length) {
         const shopLines = ev.eventShop.slice(0, 5)
-            .map(s => `${s.emoji || '•'} **${s.name}** — ${s.cost} ${def?.currency?.emoji ?? '🪙'}`)
+            .map(s => `${s.emoji || '•'} **${s.name}** — ${s.cost} ${s.currency === 'coins' ? 'coins' : (def?.currency?.emoji ?? '🪙')}`)
             .join('\n');
         embed.addFields({ name: '🛒 Event Shop Preview', value: shopLines + (ev.eventShop.length > 5 ? '\n*…and more*' : '') });
     }
@@ -108,6 +108,7 @@ async function handleStart(interaction) {
         description: s.description ?? '',
         emoji:       s.emoji ?? '',
         cost:        s.cost,
+        currency:    s.currency ?? 'event',
         stock:       s.stock ?? -1
     })) ?? [];
 

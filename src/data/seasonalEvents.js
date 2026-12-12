@@ -37,6 +37,11 @@ const SEASONAL_EVENTS = {
             { itemId: 'snowflake_crown',  name: 'Snowflake Crown',  emoji: '👑',  cost: 300, description: 'Legendary collectible crown' },
             { itemId: 'coin_booster_2x',  name: '2x Coin Booster',  emoji: '💰🚀', cost: 80,  description: '2x coins for 1 hour (not the casino)' },
             { itemId: 'xp_booster_2x',    name: '2x XP Booster',    emoji: '⭐🚀', cost: 80,  description: '2x XP for 1 hour' },
+            // Priced in coins, not snowflakes: snowflakes are earned by landing
+            // snowballs, so a snowflake price would leave nobody able to buy
+            // their first one. 25 coins is above the ~13 a throw mints on
+            // average (65% × 20), so buying ammo can't be farmed for coins.
+            { itemId: 'snowball',         name: 'Snowball',         emoji: '❄️',  cost: 25,  currency: 'coins', description: 'Ammo for /event snowball' },
         ],
     },
 

@@ -999,6 +999,8 @@ const guildSchema = new Schema({
             description: { type: String, default: '' },
             emoji:       { type: String, default: '' },
             cost:        { type: Number, required: true, min: 0 },
+            // 'event' charges the event currency; 'coins' charges the wallet.
+            currency:    { type: String, enum: ['event', 'coins'], default: 'event' },
             stock:       { type: Number, default: -1 }
         }]
     },

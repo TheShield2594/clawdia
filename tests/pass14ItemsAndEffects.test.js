@@ -441,3 +441,64 @@ describe('/eventshop charges the currency it names', () => {
         expect(texts.filter(t => t.includes('Purchase Successful'))).toHaveLength(1);
     });
 });
+
+describe('/eventshop coin-priced items', () => {
+    // A Winter Wonderland that started before snowballs joined the shop: the
+    // stored shelf has no snowball, so it must come from the definition.
+    function seedWinter({ balance = 100, snowflakes = 0 } = {}) {
+        mockUsers.seed({ ...WHO, balance, eventCurrency: [{ currencyId: 'snowflakes', amount: snowflakes }] });
+        mockGuilds.seed({
+            guildId: GUILD,
+            activeEvent: {
+                type: 'winter_wonderland',
+                endsAt: new Date(Date.now() + 24 * HOUR),
+                eventShop: [{ itemId: 'winter_loot_box', name: 'Winter Loot Box', cost: 50, stock: -1 }],
+            },
+        });
+    }
+    const buySnowballs = async quantity => {
+        const interaction = makeInteraction({ subcommand: 'buy', options: { item: 'snowball', quantity } });
+        await eventshop.execute(interaction);
+        return interaction;
+    };
+
+    test('a snowball is sold for wallet coins, leaving snowflakes alone', async () => {
+        seedWinter({ balance: 100, snowflakes: 7 });
+
+        const interaction = await buySnowballs(3);
+
+        expect(JSON.stringify(interaction.replies)).toContain('Purchase Successful');
+        expect(stored().balance).toBe(25);
+        expect(snowflakes()).toBe(7);
+        expect(slot('snowball').quantity).toBe(3);
+    });
+
+    test('a wallet short of the price is refused before anything moves', async () => {
+        seedWinter({ balance: 40, snowflakes: 500 });
+
+        const interaction = await buySnowballs(2);
+
+        expect(repliedText(interaction)).toContain('coins');
+        expect(stored().balance).toBe(40);
+        expect(snowflakes()).toBe(500);
+        expect(stored().inventory ?? []).toEqual([]);
+    });
+
+    test('a failed grant hands the coins back', async () => {
+        seedWinter({ balance: 100 });
+        // Let the charge through, then fail the grant that follows it.
+        let calls = 0;
+        mockUsers.model.findOneAndUpdate.mockImplementation(async (query, update, options) => {
+            calls += 1;
+            if (calls === 2) throw new Error('connection reset');
+            return REAL.userUpdate(query, update, options);
+        });
+
+        const interaction = await buySnowballs(1);
+
+        expect(repliedText(interaction)).toContain('refunded');
+        expect(stored().balance).toBe(100);
+        expect(stored().paidPayouts.some(p => p.key === `eventshop:${interaction.id}:refund`)).toBe(true);
+        expect(stored().inventory ?? []).toEqual([]);
+    });
+});
