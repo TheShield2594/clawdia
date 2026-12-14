@@ -1000,7 +1000,7 @@ module.exports = {
             )
         ),
 
-    cooldownKey:    (interaction) => `syndicate:${interaction.options.getSubcommand()}`,
+    cooldownKey:    interaction => `syndicate:${interaction.options.getSubcommand()}`,
     cooldownAmount: () => 5,
 
     async execute(interaction, client) {

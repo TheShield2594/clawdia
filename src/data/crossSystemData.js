@@ -35,7 +35,7 @@ const CROSS_CONSUMABLES = {
 const CROSS_CRAFT_RECIPES = {
     predators_eye_1x: {
         id: 'predators_eye_1x', name: "Predator's Eye ×1", emoji: '👁️',
-        description: "Hunt trophies infused into a fishing lure (+30% rare fish, 3 casts)",
+        description: 'Hunt trophies infused into a fishing lure (+30% rare fish, 3 casts)',
         ingredients: [
             { material: 'eagle_talon',  qty: 5, source: 'hunt' },
             { material: 'spirit_pelt',  qty: 2, source: 'hunt' }
@@ -44,7 +44,7 @@ const CROSS_CRAFT_RECIPES = {
     },
     reinforced_trap_1x: {
         id: 'reinforced_trap_1x', name: 'Reinforced Trap ×1', emoji: '🪤',
-        description: "Claws and iron filings forged into cave-in protection (blocks 10 cave-ins)",
+        description: 'Claws and iron filings forged into cave-in protection (blocks 10 cave-ins)',
         ingredients: [
             { material: 'bear_claw',   qty: 3, source: 'hunt' },
             { material: 'iron_filing', qty: 5, source: 'mine' }
@@ -53,7 +53,7 @@ const CROSS_CRAFT_RECIPES = {
     },
     precision_scope_1x: {
         id: 'precision_scope_1x', name: 'Precision Scope', emoji: '🔭',
-        description: "Rare gems ground into a permanent rifle scope (+2% rarity boost on all hunts)",
+        description: 'Rare gems ground into a permanent rifle scope (+2% rarity boost on all hunts)',
         ingredients: [
             { material: 'raw_diamond',  qty: 10, source: 'mine' },
             { material: 'mythril_dust', qty: 5,  source: 'mine' }
@@ -63,7 +63,7 @@ const CROSS_CRAFT_RECIPES = {
     },
     abyssal_lure_1x: {
         id: 'abyssal_lure_1x', name: 'Abyssal Lure ×1', emoji: '🌑',
-        description: "Spirit Essence shaped into a deep-sea lure (+15% legendary, +10% epic, 3 casts)",
+        description: 'Spirit Essence shaped into a deep-sea lure (+15% legendary, +10% epic, 3 casts)',
         ingredients: [
             { material: 'spirit_essence', qty: 5, source: 'hunt' }
         ],

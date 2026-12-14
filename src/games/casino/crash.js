@@ -664,7 +664,7 @@ async function startCrashGame(interaction, lobby, lobbyId) {
                 // winnings and clears the marker in one; refunding the stake
                 // here as well pays it twice. If it fails, it leaves the
                 // marker standing and the restart sweep returns the stake.
-                const byOutcome = (failed) => [...lobby.players.entries()]
+                const byOutcome = failed => [...lobby.players.entries()]
                     .filter(([, s]) => s.cashedOutAt === null && !s.cashing && Boolean(s.cashFailed) === failed)
                     .map(([uid]) => uid);
 
