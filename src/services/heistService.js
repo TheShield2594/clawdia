@@ -408,13 +408,11 @@ async function runResolution(client, heist) {
         });
     }
 
-    try {
-        const dg = await client.guilds.fetch(guildId).catch(() => null);
-        if (dg) {
-            const channel = await dg.channels.fetch(heist.channelId).catch(() => null);
-            if (channel?.isTextBased?.()) await channel.send({ embeds: [embed] });
-        }
-    } catch {}
+    const dg = await client.guilds.fetch(guildId).catch(() => null);
+    if (dg) {
+        const channel = await dg.channels.fetch(heist.channelId).catch(() => null);
+        if (channel?.isTextBased?.()) await channel.send({ embeds: [embed] }).catch(() => {});
+    }
 
     clearHeist(guildId, heist);
 }

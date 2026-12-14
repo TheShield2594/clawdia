@@ -66,14 +66,10 @@ async function resolveOneSeason(client, guildDoc) {
         .lean();
 
     // Single guild fetch shared by name resolution, recap DMs, and announcement
-    let seasonDiscordGuild = null;
-    let announceChannelId  = null;
-    try {
-        seasonDiscordGuild = await client.guilds.fetch(guildId).catch(() => null);
-        announceChannelId  = guildDoc.economy?.announcementChannelId
-            ?? seasonDiscordGuild?.systemChannelId
-            ?? null;
-    } catch {}
+    const seasonDiscordGuild = await client.guilds.fetch(guildId).catch(() => null);
+    const announceChannelId  = guildDoc.economy?.announcementChannelId
+        ?? seasonDiscordGuild?.systemChannelId
+        ?? null;
 
     const resolvedNames = {};
     if (seasonDiscordGuild) {

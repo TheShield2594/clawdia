@@ -479,10 +479,8 @@ async function handleSuggestions(message, guildSettings) {
     const s = guildSettings.suggestions;
     if (!s?.enabled || !s.channelId) return;
     if (message.channel.id !== s.channelId) return;
-    try {
-        await message.react(s.upvoteEmoji || '👍').catch(() => {});
-        await message.react(s.downvoteEmoji || '👎').catch(() => {});
-    } catch {}
+    await message.react(s.upvoteEmoji || '👍').catch(() => {});
+    await message.react(s.downvoteEmoji || '👎').catch(() => {});
 }
 
 async function handleBibleVerseDetection(message, guildSettings) {
