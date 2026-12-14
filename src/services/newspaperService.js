@@ -20,13 +20,11 @@ const { handlesGuild } = require('../utils/sharding');
 async function resolveUsernames(discordGuild, userIds) {
     const map = {};
     if (!discordGuild || !userIds.length) return map;
-    try {
-        const members = await discordGuild.members.fetch({ user: userIds }).catch(() => null);
-        for (const uid of userIds) {
-            if (!uid) continue;
-            map[uid] = members?.get(uid)?.user?.username ?? `User ${uid.slice(-4)}`;
-        }
-    } catch {}
+    const members = await discordGuild.members.fetch({ user: userIds }).catch(() => null);
+    for (const uid of userIds) {
+        if (!uid) continue;
+        map[uid] = members?.get(uid)?.user?.username ?? `User ${uid.slice(-4)}`;
+    }
     return map;
 }
 

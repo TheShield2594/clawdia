@@ -258,13 +258,11 @@ async function resolveHeist(client, heist) {
         });
     }
 
-    try {
-        const dg = await client.guilds.fetch(heist.guildId).catch(() => null);
-        if (dg) {
-            const ch = await dg.channels.fetch(heist.channelId).catch(() => null);
-            if (ch?.isTextBased?.()) await ch.send({ embeds: [embed] });
-        }
-    } catch {}
+    const dg = await client.guilds.fetch(heist.guildId).catch(() => null);
+    if (dg) {
+        const ch = await dg.channels.fetch(heist.channelId).catch(() => null);
+        if (ch?.isTextBased?.()) await ch.send({ embeds: [embed] }).catch(() => {});
+    }
 
     clearSyndicateHeist(heist.guildId);
 }
