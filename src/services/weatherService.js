@@ -33,7 +33,6 @@ function msUntilWeatherChange() {
     return Math.max(0, weatherExpiresAt - Date.now());
 }
 
-// Initialize on load
 _rotateWeather();
 
 module.exports = { getCurrentWeather, msUntilWeatherChange };

@@ -765,7 +765,6 @@ function executeCast(user, locationId, options = {}) {
                         sizeTierId      = st.id;
                         sizeLabel       = st.label;
                         sizeMultiplier  = st.multiplier;
-                        // Calculate weight
                         weightLbs       = rollFishWeight(fish, st);
                         break;
                     }

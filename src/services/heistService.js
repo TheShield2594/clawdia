@@ -456,7 +456,6 @@ async function handleHeistButton(interaction, client) {
             return interaction.reply({ content: result.reason, flags: MessageFlags.Ephemeral });
         }
 
-        // Update the lobby embed
         await interaction.update({
             embeds: [buildLobbyEmbed(heist)],
             components: buildLobbyRows(heistId, heist)
