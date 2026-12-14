@@ -127,7 +127,7 @@ const PET_NAME_MAX = 32;
 function sanitizePetName(raw) {
     return String(raw ?? '')
         .replace(/<(?:@[!&]?|#|\/[^:>]*:)\d*>/g, '')   // user, role, channel and command mentions
-        .replace(/[\p{Cc}\p{Cf}]/gu, (ch) => (ch === '\u200D' ? ch : ' ')) // controls/newlines; keep emoji joiners
+        .replace(/[\p{Cc}\p{Cf}]/gu, ch => (ch === '\u200D' ? ch : ' ')) // controls/newlines; keep emoji joiners
         .replace(/_/g, ' ')
         .replace(/[*~`|\\<>@#[\]]/g, '')
         .replace(/\s+/g, ' ')

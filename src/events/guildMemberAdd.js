@@ -43,6 +43,63 @@ function applyVariables(template, member) {
         .replace(/{memberCount}/g, member.guild.memberCount);
 }
 
+async function sendWelcome(member, guildSettings) {
+    const channel = member.guild.channels.cache.get(guildSettings.welcome.channelId);
+    if (!channel) return;
+
+    // Check that the bot actually has permission to post before trying (fix #10)
+    const perms = channel.permissionsFor(member.guild.members.me);
+    const canSend = perms?.has(PermissionFlagsBits.SendMessages);
+    const canAttach = perms?.has(PermissionFlagsBits.AttachFiles);
+
+    if (!canSend) {
+        console.error(`Missing SendMessages permission for welcome channel ${channel.id} in guild ${member.guild.id}`);
+        return;
+    }
+
+    const message = applyVariables(guildSettings.welcome.message, member);
+
+    // The card is the expensive part of a join and the only
+    // part that is optional, so it is the part that gives way
+    // under load (#592). `renderQueued` answers null once this
+    // guild is past its cards-per-minute budget or the render
+    // queue is saturated — a raid then costs the plain embed
+    // below rather than a canvas encode per member. A render
+    // that fails outright degrades the same way.
+    let card = null;
+    if (guildSettings.welcome.cardEnabled && canAttach) {
+        card = await renderQueued(member.guild.id, () => createWelcomeCard(member))
+            .catch(err => { console.error('Welcome card render failed:', err); return null; });
+    }
+
+    if (card) {
+        const attachment = new AttachmentBuilder(card, {
+            name: 'welcome.png',
+            description: `Welcome card for ${member.user.username}, member number `
+                + `${member.guild.memberCount} of ${member.guild.name}.`,
+        });
+
+        const embed = new EmbedBuilder()
+            .setColor(COLORS.INFO)
+            .setDescription(message)
+            .setImage('attachment://welcome.png')
+            .setTimestamp();
+
+        await channel.send({ embeds: [embed], files: [attachment] });
+        return;
+    }
+
+    const embed = new EmbedBuilder()
+        .setColor(COLORS.INFO)
+        .setTitle('Welcome!')
+        .setDescription(message)
+        // Remove deprecated { dynamic: true } option (fix #4)
+        .setThumbnail(member.user.displayAvatarURL())
+        .setTimestamp();
+
+    await channel.send({ embeds: [embed] });
+}
+
 module.exports = {
     name: 'guildMemberAdd',
     // Exported for unit testing only
@@ -99,60 +156,7 @@ module.exports = {
                 console.error('Member join-date tracking error:', joinDateError);
             }
 
-            if (guildSettings.welcome.enabled) {
-                const channel = member.guild.channels.cache.get(guildSettings.welcome.channelId);
-                if (channel) {
-                    // Check that the bot actually has permission to post before trying (fix #10)
-                    const perms = channel.permissionsFor(member.guild.members.me);
-                    const canSend = perms?.has(PermissionFlagsBits.SendMessages);
-                    const canAttach = perms?.has(PermissionFlagsBits.AttachFiles);
-
-                    if (!canSend) {
-                        console.error(`Missing SendMessages permission for welcome channel ${channel.id} in guild ${member.guild.id}`);
-                    } else {
-                        const message = applyVariables(guildSettings.welcome.message, member);
-
-                        // The card is the expensive part of a join and the only
-                        // part that is optional, so it is the part that gives way
-                        // under load (#592). `renderQueued` answers null once this
-                        // guild is past its cards-per-minute budget or the render
-                        // queue is saturated — a raid then costs the plain embed
-                        // below rather than a canvas encode per member. A render
-                        // that fails outright degrades the same way.
-                        let card = null;
-                        if (guildSettings.welcome.cardEnabled && canAttach) {
-                            card = await renderQueued(member.guild.id, () => createWelcomeCard(member))
-                                .catch(err => { console.error('Welcome card render failed:', err); return null; });
-                        }
-
-                        if (card) {
-                            const attachment = new AttachmentBuilder(card, {
-                                name: 'welcome.png',
-                                description: `Welcome card for ${member.user.username}, member number `
-                                    + `${member.guild.memberCount} of ${member.guild.name}.`,
-                            });
-
-                            const embed = new EmbedBuilder()
-                                .setColor(COLORS.INFO)
-                                .setDescription(message)
-                                .setImage('attachment://welcome.png')
-                                .setTimestamp();
-
-                            await channel.send({ embeds: [embed], files: [attachment] });
-                        } else {
-                            const embed = new EmbedBuilder()
-                                .setColor(COLORS.INFO)
-                                .setTitle('Welcome!')
-                                .setDescription(message)
-                                // Remove deprecated { dynamic: true } option (fix #4)
-                                .setThumbnail(member.user.displayAvatarURL())
-                                .setTimestamp();
-
-                            await channel.send({ embeds: [embed] });
-                        }
-                    }
-                }
-            }
+            if (guildSettings.welcome.enabled) await sendWelcome(member, guildSettings);
 
             if (guildSettings.welcome.dmEnabled) {
                 const dmMessage = applyVariables(guildSettings.welcome.dmMessage, member);

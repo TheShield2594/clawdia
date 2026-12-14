@@ -82,9 +82,8 @@ module.exports = {
                         } catch {}
                     }
 
-                    if (!isBotMentioned && !isReplyToBot) {
-                        // Fall through to non-AI handlers (leveling, moderation, etc.)
-                    } else {
+                    // Otherwise fall through to non-AI handlers (leveling, moderation, etc.)
+                    if (isBotMentioned || isReplyToBot) {
                         if (guildSettings.moderation?.enabled) {
                             const blocked = await handleAutoModeration(message, guildSettings);
                             if (blocked) return;

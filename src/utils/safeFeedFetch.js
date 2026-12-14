@@ -231,7 +231,7 @@ async function fetchFeedResponse(urlStr, opts) {
             // first ends the hop.
             let settled = false;
             let deadlineTimer = null;
-            const finish = (fn) => (value) => {
+            const finish = fn => value => {
                 if (settled) return;
                 settled = true;
                 if (deadlineTimer) {

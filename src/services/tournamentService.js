@@ -47,7 +47,6 @@ async function submitCatch(guildId, { userId, username, fishName, fishEmoji, tie
     const tournament = await FishingTournament.findOne({ guildId, status: 'active' });
     if (!tournament) return null;
 
-    // Check if tournament has expired
     if (new Date() > tournament.endsAt) {
         await endTournament(tournament._id);
         return null;
