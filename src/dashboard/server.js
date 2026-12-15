@@ -14,6 +14,7 @@ const { jsonForScript } = require('./lib/jsonForScript');
 const { asset, staticCacheControl } = require('./lib/assets');
 const { createBotGateway } = require('../bot/gateway');
 const { instanceStats } = require('./lib/instanceStats');
+const { ejsEngine } = require('./lib/viewEngine');
 // The DASHBOARD_URL and SESSION_SECRET rules used to be defined here, which is
 // after connectDatabase() and runMigrations() in the boot order — so a config
 // they rejected was rejected only once the database had been migrated (#639).
@@ -176,6 +177,7 @@ function createApp({ client = null, bot: injectedBot, sessionStore, configurePas
 
     const app = express();
 
+    app.engine('ejs', ejsEngine(app));
     app.set('view engine', 'ejs');
     app.set('views', path.join(__dirname, 'views'));
 
@@ -190,7 +192,8 @@ function createApp({ client = null, bot: injectedBot, sessionStore, configurePas
     // hundred KB and must not be recompiled per render, but Express already
     // enables the cache whenever NODE_ENV is 'production', which both the
     // Dockerfile and portainer-stack.yml set. Forcing it on would only take
-    // template reloading away from local development.
+    // template reloading away from local development. ejsEngine (above) is
+    // what carries that setting through to ejs; see lib/viewEngine.js.
 
     // Gzip/deflate every compressible response. The guild settings page alone
     // renders a few hundred KB of HTML, and styles.css is another 70 KB — both
