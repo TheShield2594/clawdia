@@ -103,6 +103,7 @@
                         <div class="field">
                             <label class="field-label" for="ai-temperature">Temperature (<span id="ai-temp-display"><%= settings.ai.temperature ?? 0.7 %></span>)</label>
                             <input type="range" id="ai-temperature" min="0" max="2" step="0.1" value="<%= settings.ai.temperature ?? 0.7 %>" data-input="mirror-value" data-mirror-target="ai-temp-display">
+                            <small>Not used by Anthropic (Claude) models, whose API takes no temperature</small>
                         </div>
                         <div class="field field-trio">
                             <div><label class="field-label" for="ai-max-tokens">Max output tokens</label><input type="number" id="ai-max-tokens" min="32" max="8192" value="<%= settings.ai.maxTokens ?? 1024 %>"></div>

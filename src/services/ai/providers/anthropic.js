@@ -58,14 +58,12 @@ const PRICING = [
 const MAX_PAUSE_TURN_CONTINUATIONS = 3;
 
 /**
- * Whether this model still takes sampling parameters and a forced tool choice.
+ * Whether this model still takes a forced tool choice.
  *
- * Claude 3 through 4.6 do. From Opus 4.7 on, a non-default `temperature` is an
- * HTTP 400, and the Claude 5 line (Opus 5.5, Sonnet 5.5, ...) rejects
- * `temperature` outright and forced `tool_choice` as well — so a guild that
- * picked one of them got a 400 on every message, because the guild's 0.7
- * default always went out. An allow list, unlike `supportsVision`: an unknown
- * model is a newer one, and the newer ones are the ones that refuse these.
+ * Claude 3 through 4.6 do; the Claude 5 line (Opus 5.5, Sonnet 5.5, ...)
+ * rejects a forced `tool_choice` with a 400, so structured() asks those for a
+ * native JSON schema instead. An allow list, unlike `supportsVision`: an
+ * unknown model is a newer one, and the newer ones are the ones that refuse it.
  */
 function isLegacyModel(model) {
     const name = String(model || '').toLowerCase();
@@ -75,22 +73,13 @@ function isLegacyModel(model) {
     return Boolean(match) && Number(match[1] || 0) <= 6;
 }
 
-// The guild setting allows 0–2 (OpenAI's range), but Anthropic rejects
-// anything above 1: a temperature tuned for another provider must not turn
-// into an HTTP 400 on every message after switching to Claude. Newer models
-// take no temperature at all, so for them it is left off the request.
-function clampTemperature(temperature, model) {
-    if (!isLegacyModel(model)) return undefined;
-    if (typeof temperature !== 'number' || Number.isNaN(temperature)) return undefined;
-    return Math.min(Math.max(temperature, 0), 1);
-}
-
-function baseRequest({ model, systemPrompt, temperature, maxTokens }) {
-    const clamped = clampTemperature(temperature, model);
+// No `temperature` on any request. API version 2026-10-21, which SDK 1.x sends,
+// has no sampling parameters at all (temperature, top_p, top_k), for any model,
+// so the guild's temperature setting applies to the other providers only.
+function baseRequest({ model, systemPrompt, maxTokens }) {
     return {
         model,
         max_tokens: maxTokens,
-        ...(clamped === undefined ? {} : { temperature: clamped }),
         system: [
             { type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }
         ]
@@ -323,8 +312,8 @@ function addUsage(totals, usage) {
  * running into the first.
  */
 async function* streamWithTools(client, req, toolkit) {
-    const { model, systemPrompt, history, prompt, images, temperature, maxTokens, usageOut, signal } = req;
-    const base = baseRequest({ model, systemPrompt, temperature, maxTokens });
+    const { model, systemPrompt, history, prompt, images, maxTokens, usageOut, signal } = req;
+    const base = baseRequest({ model, systemPrompt, maxTokens });
     const messages = buildMessages(history, prompt, images, model);
 
     const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
@@ -373,8 +362,8 @@ async function* streamWithTools(client, req, toolkit) {
 
 /** The same loop, unstreamed. */
 async function completeWithTools(client, req, toolkit) {
-    const { model, systemPrompt, history, prompt, images, temperature, maxTokens, signal } = req;
-    const base = baseRequest({ model, systemPrompt, temperature, maxTokens });
+    const { model, systemPrompt, history, prompt, images, maxTokens, signal } = req;
+    const base = baseRequest({ model, systemPrompt, maxTokens });
     const messages = buildMessages(history, prompt, images, model);
 
     const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
@@ -412,7 +401,7 @@ async function completeWithTools(client, req, toolkit) {
 }
 
 async function* stream(req) {
-    const { apiKey, model, systemPrompt, history, prompt, images, temperature, maxTokens, usageOut, useMcp = true, mcpServers, signal } = req;
+    const { apiKey, model, systemPrompt, history, prompt, images, maxTokens, usageOut, useMcp = true, mcpServers, signal } = req;
     const client = new Anthropic({ apiKey });
 
     const toolkit = await clientToolkit(req);
@@ -422,7 +411,7 @@ async function* stream(req) {
     }
 
     let messages = buildMessages(history, prompt, images, model);
-    const base = baseRequest({ model, systemPrompt, temperature, maxTokens });
+    const base = baseRequest({ model, systemPrompt, maxTokens });
     const { params, beta } = mcpExtras(useMcp, mcpServers);
     const api = messagesApi(client, beta);
 
@@ -461,14 +450,14 @@ async function* stream(req) {
 }
 
 async function complete(req) {
-    const { apiKey, model, systemPrompt, history, prompt, images, temperature, maxTokens, useMcp = true, mcpServers, signal } = req;
+    const { apiKey, model, systemPrompt, history, prompt, images, maxTokens, useMcp = true, mcpServers, signal } = req;
     const client = new Anthropic({ apiKey });
 
     const toolkit = await clientToolkit(req);
     if (toolkit) return completeWithTools(client, req, toolkit);
 
     let messages = buildMessages(history, prompt, images, model);
-    const base = baseRequest({ model, systemPrompt, temperature, maxTokens });
+    const base = baseRequest({ model, systemPrompt, maxTokens });
     const { params, beta } = mcpExtras(useMcp, mcpServers);
     const api = messagesApi(client, beta);
 
@@ -515,7 +504,7 @@ async function complete(req) {
  * One request, and the only tool offered is the schema itself: no MCP servers,
  * so nothing the guild connected can be reached from a structured turn.
  */
-async function structured({ apiKey, model, systemPrompt, history, prompt, temperature, maxTokens, schema, schemaName }) {
+async function structured({ apiKey, model, systemPrompt, history, prompt, maxTokens, schema, schemaName }) {
     const client = new Anthropic({ apiKey });
     const name = schemaName || 'result';
     const legacy = isLegacyModel(model);
@@ -524,7 +513,7 @@ async function structured({ apiKey, model, systemPrompt, history, prompt, temper
     // native JSON schema on `output_config.format`, which answers in one text
     // block that is the object.
     const response = await client.messages.create({
-        ...baseRequest({ model, systemPrompt, temperature, maxTokens }),
+        ...baseRequest({ model, systemPrompt, maxTokens }),
         messages: buildMessages(history, prompt, null, model),
         ...(legacy
             ? {

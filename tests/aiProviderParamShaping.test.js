@@ -1,9 +1,9 @@
 'use strict';
 
 // Per-provider request shaping (#822). The guild schema allows temperature
-// 0–2 (OpenAI's range), but Anthropic rejects anything above 1 — a guild that
-// tuned 1.3 for OpenAI and then switched provider must not get HTTP 400 on
-// every message. And OpenAI's o-series reasoning models take
+// 0–2 (OpenAI's range), but Anthropic's current API takes no temperature at
+// all — a guild that tuned one for OpenAI and then switched provider must not
+// get HTTP 400 on every message. And OpenAI's o-series reasoning models take
 // max_completion_tokens and reject non-default temperature, so those requests
 // need different knobs entirely.
 
@@ -88,26 +88,22 @@ describe('OpenAI chat models', () => {
 });
 
 describe('Anthropic temperature', () => {
-    test('a value above 1 is clamped to 1 instead of 400ing', async () => {
-        await anthropicProvider.complete({ ...baseReq, model: 'claude-haiku-4-5' });
-
-        expect(mockAnthropicCreate.mock.calls[0][0].temperature).toBe(1);
-    });
-
-    test('a value already in range passes through unchanged', async () => {
-        await anthropicProvider.complete({ ...baseReq, model: 'claude-haiku-4-5', temperature: 0.4 });
-
-        expect(mockAnthropicCreate.mock.calls[0][0].temperature).toBe(0.4);
-    });
-
-    test.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-4-8', 'claude-fable-5-1'])(
-        '%s gets no temperature at all, since it 400s on one',
+    // API version 2026-10-21 (SDK 1.x) has no sampling parameters, so the
+    // guild's temperature never goes out, whatever the model or the value.
+    test.each(['claude-haiku-4-5', 'claude-sonnet-4-20250514', 'claude-3-5-haiku-latest', 'claude-opus-5-5', 'claude-sonnet-5-5'])(
+        '%s gets no temperature',
         async model => {
             await anthropicProvider.complete({ ...baseReq, model, temperature: 0.7 });
 
             expect(mockAnthropicCreate.mock.calls[0][0]).not.toHaveProperty('temperature');
         }
     );
+
+    test('an out-of-range value is not sent either', async () => {
+        await anthropicProvider.complete({ ...baseReq, model: 'claude-haiku-4-5' });
+
+        expect(mockAnthropicCreate.mock.calls[0][0]).not.toHaveProperty('temperature');
+    });
 });
 
 describe('Anthropic isLegacyModel', () => {
