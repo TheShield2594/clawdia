@@ -973,6 +973,10 @@ and the old data is still on disk, just orphaned. Confirm what you have first:
 docker volume ls | grep mongodb_data
 ```
 
+The updated file may also pin a newer MongoDB major than the old stack ran. If
+it does, check the data's FCV on the old stack before any of the options below;
+see [MongoDB major versions](#mongodb-major-versions).
+
 Then pick one:
 
 - **Keep the stack name (simplest).** Leave the Portainer stack called
@@ -1017,6 +1021,11 @@ before deleting anything.
 
 ### Updating the Bot
 
+**If the update moves MongoDB to a new major version** (8.0 → 9.0, for
+instance), check the data's feature compatibility version *before* redeploying.
+mongod will not start on data more than one major behind, and the redeploy below
+is what pulls the new image. See [MongoDB major versions](#mongodb-major-versions).
+
 **With Portainer:**
 1. Go to Stacks > clawdia
 2. Click "Pull and redeploy"
@@ -1046,7 +1055,9 @@ Dependabot raises the bumps for the Dockerfile and `docker-compose.yml`. It does
 not read `portainer-stack.yml`, so a compose bump fails CI until the same digest
 is copied into the stack file; that copy is the one step done by hand.
 
-**MongoDB major versions are taken one at a time.** mongod only starts on data
+#### MongoDB major versions
+
+**They are taken one at a time.** mongod only starts on data
 whose feature compatibility version (FCV) is its own major or the one before, so
 the pin is `9.0`, not `9`: the floating `9` tag follows the newest 9.x release,
 which cannot open an 8.0 data directory. Moving to a new major needs the FCV
@@ -1069,7 +1080,9 @@ docker exec -it clawdia-mongodb mongosh --eval \
 
 Then pull the 9.0 image. Once the bot has run cleanly on 9.0 for a while, raise
 the FCV to `9.0` the same way, which is what a later upgrade will need. Add the
-usual `-u`/`-p`/`--authenticationDatabase admin` if authentication is on.
+usual `-u`/`-p`/`--authenticationDatabase admin` if authentication is on, and
+`--tls --tlsCAFile /etc/mongo-tls/ca.crt` if mongod runs with `requireTLS` (see
+[Encrypting MongoDB traffic](#encrypting-mongodb-traffic-with-tls)).
 
 Raising the FCV is the one-way step: with it still at 8.0 you can go back to
 the `mongo:8.0` image, and once it is 9.0 you cannot. A Dependabot PR that moves
