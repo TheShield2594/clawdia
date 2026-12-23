@@ -935,7 +935,7 @@ services:
     profiles: [browser]
     # Digest-pinned like every other third-party image (#644). The tag is the
     # @playwright/mcp release; bump both together.
-    image: mcr.microsoft.com/playwright/mcp:v0.0.86@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668
+    image: mcr.microsoft.com/playwright/mcp:v0.0.88@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3
     container_name: clawdia-playwright
     restart: unless-stopped
     init: true
